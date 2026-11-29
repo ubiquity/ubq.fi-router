@@ -166,6 +166,18 @@ describe('app revision footers', () => {
     expect(response.headers.get('content-length')).toBe('123')
   })
 
+  test('skips decoration when request carries no-transform', async () => {
+    serve(page, { headers: appHeaders })
+    // Request with no-transform must be respected — no modification allowed.
+    const response = await worker.fetch(
+      new Request('https://auth.ubq.fi/', {
+        headers: { 'cache-control': 'no-transform' },
+      }),
+      env,
+    )
+    expect(await response.text()).toBe(page)
+  })
+
   test.each<Record<string, string>>([
     { 'cache-control': 'public, no-transform, max-age=60' },
     { 'content-disposition': 'attachment; filename="app.html"' },
@@ -210,5 +222,20 @@ describe('app revision footers', () => {
     expect(response.headers.get('x-custom')).toBe('preserved')
     expect(response.headers.get('cache-control')).toBe('public, max-age=60')
     expect(response.headers.get('x-app-revision')).toBe(revision)
+  })
+
+  test('removes Content-Digest and Repr-Digest headers from rewritten HTML', async () => {
+    serve(page, { headers: {
+      ...appHeaders,
+      'content-length': String(page.length),
+      'content-digest': 'sha-256=original',
+      'repr-digest': 'sha-256=original',
+      'x-custom': 'preserved',
+    } })
+    const response = await fetchPage()
+    expect(await response.text()).toContain('data-uos-app-revision')
+    expect(response.headers.has('content-digest')).toBe(false)
+    expect(response.headers.has('repr-digest')).toBe(false)
+    expect(response.headers.has('x-custom')).toBe(true)
   })
 })
