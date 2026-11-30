@@ -175,6 +175,16 @@ describe('app revision footers', () => {
     expect(await (await fetchPage()).text()).toBe(page)
   })
 
+  test('does not rewrite when the request itself carries no-transform', async () => {
+    serve()
+    const response = await worker.fetch(
+      new Request('https://auth.ubq.fi/', { headers: { 'cache-control': 'public, no-transform' } }),
+      env,
+    )
+    expect(await response.text()).toBe(page)
+    expect(response.headers.get('x-uos-router-revision')).toBe('local')
+  })
+
   test.each<Record<string, string>>([
     {},
     { 'x-app-repository': repository },
@@ -210,5 +220,20 @@ describe('app revision footers', () => {
     expect(response.headers.get('x-custom')).toBe('preserved')
     expect(response.headers.get('cache-control')).toBe('public, max-age=60')
     expect(response.headers.get('x-app-revision')).toBe(revision)
+  })
+
+  test('removes modern Content-Digest and Repr-Digest validators alongside the legacy fields', async () => {
+    serve(page, { headers: {
+      ...appHeaders,
+      etag: '"original"',
+      digest: 'sha-256=original',
+      'content-digest': 'sha-256=:original-content:',
+      'repr-digest': 'sha-256=:original-repr:',
+    } })
+    const response = await fetchPage()
+    expect(await response.text()).toContain('data-uos-app-revision')
+    for (const name of ['etag', 'digest', 'content-digest', 'repr-digest']) {
+      expect(response.headers.has(name)).toBe(false)
+    }
   })
 })
