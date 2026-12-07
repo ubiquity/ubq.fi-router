@@ -3,7 +3,7 @@
 ## Checklist
 
 - [x] Read repository guidance, CI documentation and the active workflow. Record baseline timing.
-- [ ] Implement change detection and consolidate verification while retaining the main deployment.
+- [x] Implement change detection and consolidate verification while retaining the main deployment.
 - [ ] Lint and parse the workflow. Run the change detector and local verification commands.
 - [ ] Record savings, check-name changes and owner actions.
 
