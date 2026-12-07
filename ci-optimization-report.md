@@ -5,7 +5,7 @@
 - [x] Read repository guidance, CI documentation and the active workflow. Record baseline timing.
 - [x] Implement change detection and consolidate verification while retaining the main deployment.
 - [x] Lint and parse the workflow. Run the change detector and local verification commands.
-- [ ] Record savings, check-name changes and owner actions.
+- [x] Record savings, check-name changes and owner actions.
 
 If work restarts, read this checklist and `git log -5 --oneline` first.
 
@@ -46,3 +46,9 @@ In all three `main` examples `changes` is skipped and `deploy` runs after succes
 - PyYAML `BaseLoader` parsed the workflow. Assertions confirmed the push and PR triggers, the job list and a timeout on every job.
 - The detector script was extracted from the workflow and executed against temporary Git histories. All 19 cases passed, including the three examples, nested Markdown, source and test changes, lockfile and configuration changes, renames in both directions, source deletion, a newline in a filename, divergent base history, an unchanged tree and an unavailable base SHA.
 - In a clean checkout export using Bun 1.2.17, `bun install --frozen-lockfile --no-progress`, `bun run type-check`, `bun run test`, `bun run build`, `ls -la dist/` and `du -h dist/worker.js` passed. Bun reported 169 passing tests across six files, zero failures and a 29.71 KB Worker bundle. Verification also passed with a warmed Bun package cache and a fresh `node_modules`. The Cloudflare publication step was reviewed in the workflow and was outside the local verification run.
+
+## Estimated savings and owner actions
+
+- For a typical code PR with one successful CI run, estimate **0.07 runner-minutes** saved. For a docs-only PR, estimate **0.27 runner-minutes** saved. The calculation uses the historical 9-second `build` job and 19-second combined verification baseline, with provisional estimates of 3 seconds for `changes` and 2 seconds of net cache overhead per verification. The cache timing includes an assumed transfer cost for an archive that compressed to 55 MiB locally. Hosted timings are pending.
+- At November 2026 volume, estimate **0.4 runner-minutes saved per month** before any savings from cancellation. Nine successful PR runs and four push runs reached the old build job. Eight PR runs started and failed verification, two failed before starting any job, and all ten PRs opened on `main` that month had code or configuration changes. The estimate is `13 × 9 − 17 × 3 − 21 × 2 = 24` runner-seconds saved. Months with more docs-only runs save more. Months with many early failures or a slower detector can use slightly more runner time. Standard GitHub-hosted runners on this public repository are free. [November Actions runs](https://api.github.com/repos/ubiquity/ubq.fi-router/actions/runs?per_page=100&created=2026-11-01..2026-11-30) · [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+- If a branch protection rule or ruleset requires `build` (displayed under CI), replace that requirement with `test`, which now includes all build steps. This is the only check-name migration. Secret or other repository-setting changes are unnecessary.
