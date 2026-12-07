@@ -6,18 +6,67 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      verify: ${{ steps.paths.outputs.verify }}
+    steps:
+      - name: Checkout PR history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect verification inputs
+        id: paths
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed_paths=$(mktemp)
+          verify=true
+          if git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$changed_paths"; then
+            verify=false
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                README.md|docs/*.md|ci-optimization-report.md) ;;
+                *) verify=true; break ;;
+              esac
+            done < "$changed_paths"
+          fi
+          echo "verify=$verify" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    # Run on every main push and whenever the PR diff cannot be classified.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.verify != 'false') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
 
     - name: Setup Bun
       uses: oven-sh/setup-bun@v2
       with:
         bun-version: 1.2.17
+
+    - name: Cache Bun downloads
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-1.2.17-${{ hashFiles('bun.lock') }}
 
     - name: Install dependencies
       run: bun install --frozen-lockfile --no-progress
@@ -29,22 +78,6 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: bun run test
-
-  build:
-    runs-on: ubuntu-latest
-    needs: test
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Setup Bun
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version: 1.2.17
-
-    - name: Install dependencies
-      run: bun install --frozen-lockfile --no-progress
 
     - name: Build project
       run: bun run build
@@ -59,10 +92,13 @@ jobs:
   deploy:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    needs: build
+    timeout-minutes: 10
+    needs: test
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
