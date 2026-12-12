@@ -174,7 +174,14 @@ describe('app revision footers', () => {
     serve(page, { headers: { ...appHeaders, ...headers } })
     expect(await (await fetchPage()).text()).toBe(page)
   })
-
+  test('honors a request no-transform directive', async () => {
+    serve(page)
+    const response = await worker.fetch(new Request('https://auth.ubq.fi/', {
+      headers: { 'cache-control': 'no-cache, No-Transform' },
+    }), env)
+    expect(await response.text()).toBe(page)
+    expect(response.headers.get('x-app-revision')).toBe(revision)
+  })
   test.each<Record<string, string>>([
     {},
     { 'x-app-repository': repository },
@@ -199,13 +206,16 @@ describe('app revision footers', () => {
       etag: '"original"',
       'content-md5': 'original-md5',
       digest: 'sha-256=original',
+      'content-digest': 'sha-256=:original:',
+      'repr-digest': 'sha-256=:original:',
       'x-custom': 'preserved',
       'cache-control': 'public, max-age=60',
     } })
     const response = await fetchPage()
     expect(await response.text()).toContain('data-uos-app-revision')
-    for (const name of ['content-length', 'etag', 'content-md5', 'digest']) {
-      expect(response.headers.has(name)).toBe(false)
+for (const name of [
+  'content-length', 'etag', 'content-md5', 'digest', 'content-digest', 'repr-digest',
+  ]) {      expect(response.headers.has(name)).toBe(false)
     }
     expect(response.headers.get('x-custom')).toBe('preserved')
     expect(response.headers.get('cache-control')).toBe('public, max-age=60')
