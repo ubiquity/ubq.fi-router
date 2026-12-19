@@ -192,6 +192,15 @@ describe('app revision footers', () => {
     expect(await (await fetchPage()).text()).toBe(page)
   })
 
+  test('honors a request no-transform directive', async () => {
+    serve(page)
+    const response = await worker.fetch(
+      new Request('https://auth.ubq.fi/', { headers: { 'cache-control': 'no-transform' } }),
+      env,
+    )
+    expect(await response.text()).toBe(page)
+  })
+
   test('removes stale body validators but preserves unrelated upstream headers', async () => {
     serve(page, { headers: {
       ...appHeaders,
@@ -199,12 +208,14 @@ describe('app revision footers', () => {
       etag: '"original"',
       'content-md5': 'original-md5',
       digest: 'sha-256=original',
+      'content-digest': 'sha-256=:original:',
+      'repr-digest': 'sha-256=:original:',
       'x-custom': 'preserved',
       'cache-control': 'public, max-age=60',
     } })
     const response = await fetchPage()
     expect(await response.text()).toContain('data-uos-app-revision')
-    for (const name of ['content-length', 'etag', 'content-md5', 'digest']) {
+    for (const name of ['content-length', 'etag', 'content-md5', 'digest', 'content-digest', 'repr-digest']) {
       expect(response.headers.has(name)).toBe(false)
     }
     expect(response.headers.get('x-custom')).toBe('preserved')
